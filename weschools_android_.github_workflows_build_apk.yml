@@ -1,0 +1,68 @@
+name: Build WeSchools APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:        # allow manual trigger from GitHub UI
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-22.04
+    
+    steps:
+      # ── 1. Checkout your code ───────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Set up Python ────────────────────────────────────────────────────
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # ── 3. Install system dependencies ─────────────────────────────────────
+      - name: Install system packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y \
+            git zip unzip openjdk-17-jdk \
+            python3-pip autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev \
+            libtinfo5 libffi-dev libssl-dev \
+            lld ccache
+
+      # ── 4. Install buildozer & Cython ───────────────────────────────────────
+      - name: Install buildozer
+        run: |
+          pip install --upgrade pip
+          pip install buildozer cython==0.29.36
+
+      # ── 5. Cache Android SDK / NDK (saves ~20 min on repeat builds) ─────────
+      - name: Cache buildozer global directory
+        uses: actions/cache@v4
+        with:
+          path: ~/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          restore-keys: buildozer-${{ runner.os }}-
+
+      # ── 6. Build the APK ────────────────────────────────────────────────────
+      - name: Build APK with buildozer
+        run: |
+          buildozer -v android debug
+        # The APK will appear at:  bin/weschools-1.0-arm64-v8a-debug.apk
+
+      # ── 7. Upload APK as downloadable artifact ──────────────────────────────
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeSchools-APK
+          path: bin/*.apk
+          retention-days: 30   # APK stays downloadable for 30 days
+
+      # ── 8. Print download instructions ──────────────────────────────────────
+      - name: Done
+        run: |
+          echo "✅  Build complete!"
+          echo "📥  Download your APK:"
+          echo "    GitHub → your repo → Actions → this run → Artifacts → WeSchools-APK"
+          ls -lh bin/*.apk 2>/dev/null || echo "APK not found — check logs above"
